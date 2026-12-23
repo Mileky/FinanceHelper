@@ -1,0 +1,12 @@
+**
+!Dockerfile
+!requirements-sber.lock
+!requirements-serving.lock
+!finance_ml/
+!finance_ml/**
+**/__pycache__/
+!data/sber/calendar/plan.json
+!data/sber/calendar/point.json
+!data/sber/calendar/split.json
+!data/sber/calendar/point.cbm
+!data/sber/calendar/split.cbm

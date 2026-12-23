@@ -1,0 +1,31 @@
+name: finance_helper
+description: Мобильный клиент Finance Helper для Go API
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_secure_storage: ^10.2.0
+  http: ^1.5.0
+  material_ui: ^1.1.0
+  intl: ^0.20.2
+  timezone: ^0.11.2
+  file_selector: ^1.1.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/fonts/OFL.txt
+  fonts:
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope.ttf

@@ -1,0 +1,36 @@
+services:
+  ml:
+    image: finance-helper-ml:dev
+    build:
+      context: ../FHML
+    user: "${DEV_UID:-65532}:${DEV_GID:-65532}"
+    restart: unless-stopped
+    networks: [forecast]
+    secrets: [ml-token]
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      HOME: /tmp
+      MPLCONFIGDIR: /tmp/matplotlib
+    security_opt: ["no-new-privileges:true"]
+  api:
+    networks: [default, mailbox, forecast]
+    secrets: [ml-token]
+    environment:
+      ML_FORECAST_URL: http://ml:8000
+      ML_TOKEN_FILE: /run/secrets/ml-token
+  worker:
+    user: "${DEV_UID:-65532}:${DEV_GID:-65532}"
+    networks: [default, forecast]
+    secrets: [ml-token]
+    environment:
+      ML_FORECAST_URL: http://ml:8000
+      ML_TOKEN_FILE: /run/secrets/ml-token
+
+networks:
+  forecast:
+    internal: true
+secrets:
+  ml-token:
+    file: "${ML_TOKEN_PATH:-${HOME}/.config/finance-helper/dev/ml-token}"

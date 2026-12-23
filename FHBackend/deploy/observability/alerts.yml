@@ -1,0 +1,31 @@
+groups:
+  - name: finance
+    rules:
+      - alert: ProcessNotReady
+        expr: up{job="finance"} == 0 or finance_ready == 0
+        for: 30s
+        annotations:
+          summary: "Проверить процесс {{ $labels.instance }} и его зависимости"
+      - alert: FrequentServerErrors
+        expr: sum(rate(finance_http_request_duration_seconds_count{status=~"5.."}[5m])) / sum(rate(finance_http_request_duration_seconds_count[5m])) > 0.01
+        for: 1m
+        annotations:
+          summary: "Доля ответов HTTP 5xx превышает 1%"
+      - alert: LedgerCommitError
+        expr: increase(finance_ledger_commits_total{outcome="error"}[5m]) > 0
+        annotations:
+          summary: "Проверить результат финансового коммита и выполнить сверку Ledger"
+      - alert: DeliveryBlocked
+        expr: finance_outbox_lag_seconds >= 60 or finance_worker_lag_seconds >= 60 or finance_dlq_messages > 0 or finance_outbox_failed > 0
+        annotations:
+          summary: "Проверить async-status и причину задержки перед replay"
+      - alert: QueueInspectionUnavailable
+        expr: finance_broker_available == 0 or time() - finance_delivery_snapshot_timestamp_seconds > 90
+        for: 1m
+        annotations:
+          summary: "Нет актуальной диагностики очередей"
+      - alert: PoolExhausted
+        expr: finance_db_pool_acquired >= finance_db_pool_max
+        for: 1m
+        annotations:
+          summary: "Пул PostgreSQL занят на {{ $labels.instance }}"

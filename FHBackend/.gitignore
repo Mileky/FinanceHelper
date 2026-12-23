@@ -1,0 +1,12 @@
+.idea/
+.DS_Store
+.env
+.env.*
+!.env.example
+/bin/
+/coverage.out
+/coverage.html
+*.pem
+*.key
+*.dump
+*.dump.sha256

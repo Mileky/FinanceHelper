@@ -1,0 +1,8 @@
+server:
+  host: 127.0.0.1
+  port: 7357
+  proxy:
+    - prefix: /health/
+      target: http://127.0.0.1:8080
+    - prefix: /api/v1/
+      target: http://127.0.0.1:8080

@@ -1,0 +1,13 @@
+/data/
+/reports/
+/api/forecast.openapi.json
+/api/example-request.json
+/api/example-response.json
+/.venv/
+/.ruff_cache/
+/build/
+*.egg-info/
+__pycache__/
+*.pyc
+.DS_Store
+.idea/

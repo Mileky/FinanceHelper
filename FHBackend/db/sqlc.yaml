@@ -1,0 +1,155 @@
+version: "2"
+sql:
+  - engine: postgresql
+    schema: migrations
+    queries: queries/health
+    gen:
+      go:
+        package: dbgen
+        out: ../internal/health/infrastructure/postgres/internal/dbgen
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: queries/identity
+    gen:
+      go:
+        package: dbgen
+        out: ../internal/identity/infrastructure/postgres/internal/dbgen
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: queries/ledger
+    gen:
+      go:
+        package: dbgen
+        out: ../internal/finance/infrastructure/postgres/internal/dbgen
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: queries/daily
+    gen:
+      go:
+        package: dbgen
+        out: ../internal/finance/infrastructure/postgres/daily/internal/dbgen
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: queries/async
+    gen:
+      go:
+        package: dbgen
+        out: ../internal/async/postgres/internal/dbgen
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: queries/scheduler
+    gen:
+      go:
+        package: dbgen
+        out: ../internal/async/scheduler/internal/dbgen
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: queries/diagnostics
+    gen:
+      go:
+        package: dbgen
+        out: ../internal/async/diagnostics/internal/dbgen
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: queries/calendar
+    gen:
+      go:
+        package: dbgen
+        out: ../internal/calendar/infrastructure/postgres/internal/dbgen
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: queries/budgets
+    gen:
+      go:
+        package: dbgen
+        out: ../internal/planning/infrastructure/postgres/budgets/internal/dbgen
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: queries/debts
+    gen:
+      go:
+        package: dbgen
+        out: ../internal/debts/infrastructure/postgres/internal/dbgen
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: queries/plans
+    gen:
+      go:
+        package: dbgen
+        out: ../internal/planning/infrastructure/postgres/plans/internal/dbgen
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: queries/funds
+    gen:
+      go:
+        package: dbgen
+        out: ../internal/planning/infrastructure/postgres/funds/internal/dbgen
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: queries/imports
+    gen:
+      go:
+        package: dbgen
+        out: ../internal/imports/infrastructure/postgres/internal/dbgen
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: queries/analytics
+    gen:
+      go:
+        package: dbgen
+        out: ../internal/analytics/infrastructure/postgres/internal/dbgen
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: queries/actuals
+    gen:
+      go:
+        package: dbgen
+        out: ../internal/analytics/actuals/internal/dbgen
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: queries/indicators
+    gen:
+      go:
+        package: dbgen
+        out: ../internal/analytics/indicators/internal/dbgen
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
+    queries: queries/notifications
+    gen:
+      go:
+        package: dbgen
+        out: ../internal/notifications/internal/dbgen
+        sql_package: pgx/v5
+        omit_unused_structs: true

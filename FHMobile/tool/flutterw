@@ -1,0 +1,29 @@
+#!/bin/sh
+set -eu
+if command -v flutter >/dev/null 2>&1; then
+    exec flutter "$@"
+fi
+if [ "$(uname -s)-$(uname -m)" != Darwin-arm64 ]; then
+    echo "Для этой платформы установите Flutter и добавьте его в PATH." >&2
+    exit 1
+fi
+
+version=3.50.3
+sha256=2a6c9fef5472d4edf8ca56ac32ba9b09220146c10e07ca219cd4b7d65cb981ae
+cache="$HOME/Library/Caches/FinanceHelperMobile"
+sdk="$cache/flutter-$version"
+if [ ! -x "$sdk/bin/flutter" ]; then
+    mkdir -p "$cache"
+    work=$(mktemp -d "$cache/download.XXXXXX")
+    trap 'rm -rf "$work"' EXIT
+    echo "Загрузка Flutter $version для macOS arm64" >&2
+    curl -fL --retry 2 -o "$work/sdk.zip" \
+      "https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/flutter_macos_arm64_${version}-stable.zip"
+    (cd "$work" && printf '%s  sdk.zip\n' "$sha256" | shasum -c - -a 256)
+    unzip -q "$work/sdk.zip" -d "$work"
+    mv "$work/flutter" "$sdk"
+    rm -f "$work/sdk.zip"
+    rmdir "$work"
+    trap - EXIT
+fi
+exec "$sdk/bin/flutter" "$@"

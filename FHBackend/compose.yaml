@@ -1,0 +1,266 @@
+name: finance-helper
+
+x-backend: &backend
+  image: ${BACKEND_IMAGE:-finance-helper-backend:dev}
+  build:
+    context: .
+    args:
+      VERSION: ${VERSION:-dev}
+  healthcheck:
+    test: ["CMD", "/probe"]
+    interval: 5s
+    timeout: 4s
+    retries: 12
+    start_period: 5s
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+x-roles: &roles
+  image: postgres:17.9-bookworm
+  profiles: ["tools"]
+  working_dir: /opt/finance
+  entrypoint: ["/bin/sh", "scripts/db-roles.sh"]
+  depends_on:
+    postgres:
+      condition: service_healthy
+  volumes:
+    - ./scripts/db-roles.sh:/opt/finance/scripts/db-roles.sh:ro
+    - ./db/roles:/opt/finance/db/roles:ro
+  environment: &role-admin
+    PGHOST: postgres
+    PGDATABASE: finance_dev
+    PGUSER: finance
+    PGPASSWORD: ${POSTGRES_PASSWORD:?Run make dev-init}
+
+x-async: &async
+  <<: *backend
+  profiles: ["async"]
+  stop_grace_period: 15s
+  environment: &async-environment
+    APP_ENV: dev
+    METRICS_ADDR: ":9090"
+    DB_STARTUP_TIMEOUT: ${DB_STARTUP_TIMEOUT:-5s}
+    LOG_FORMAT: ${LOG_FORMAT:-text}
+    LOG_LEVEL: ${LOG_LEVEL:-DEBUG}
+    DEBT_REMINDER_DAYS: ${DEBT_REMINDER_DAYS:-3}
+
+x-delivery: &delivery
+  <<: *async
+  depends_on:
+    postgres:
+      condition: service_healthy
+    rabbitmq:
+      condition: service_healthy
+  environment: &delivery-environment
+    <<: *async-environment
+    RABBITMQ_ADDR: rabbitmq:5672
+    RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Run make dev-init}
+    ASYNC_POLL_INTERVAL: ${ASYNC_POLL_INTERVAL:-500ms}
+    ASYNC_PUBLISH_TIMEOUT: ${ASYNC_PUBLISH_TIMEOUT:-5s}
+    ASYNC_LEASE: ${ASYNC_LEASE:-30s}
+    ASYNC_MAX_ATTEMPTS: ${ASYNC_MAX_ATTEMPTS:-5}
+
+services:
+  postgres:
+    image: postgres:17.9-bookworm
+    environment:
+      POSTGRES_DB: finance_dev
+      POSTGRES_USER: finance
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run make dev-init}
+    ports:
+      - "127.0.0.1:${DEV_PG_PORT:-55482}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  roles-prepare:
+    <<: *roles
+    command: ["prepare"]
+    environment:
+      <<: *role-admin
+      PG_MIGRATOR_PASSWORD: ${PG_MIGRATOR_PASSWORD:?Run make dev-init}
+      PG_API_PASSWORD: ${PG_API_PASSWORD:?Run make dev-init}
+      PG_WORKER_PASSWORD: ${PG_WORKER_PASSWORD:?Run make dev-init}
+      PG_SCHEDULER_PASSWORD: ${PG_SCHEDULER_PASSWORD:?Run make dev-init}
+      PG_OUTBOX_PASSWORD: ${PG_OUTBOX_PASSWORD:?Run make dev-init}
+      PG_BACKUP_PASSWORD: ${PG_BACKUP_PASSWORD:?Run make dev-init}
+
+  roles-grant:
+    <<: *roles
+    command: ["grant"]
+
+  migrations:
+    <<: *backend
+    profiles: ["tools"]
+    healthcheck:
+      disable: true
+    entrypoint: ["/migrate"]
+    command: ["up"]
+    environment:
+      DATABASE_URL: postgres://finance_migrator:${PG_MIGRATOR_PASSWORD:?Run make dev-init}@postgres:5432/finance_dev?sslmode=disable&pool_max_conns=10
+
+  api:
+    <<: *backend
+    user: "${DEV_UID:-65532}:${DEV_GID:-65532}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    networks: [default, mailbox]
+    secrets:
+      - jwt-signing
+    volumes:
+      - "${JWT_KEY_DIR:-${HOME}/.config/finance-helper/dev/jwt}/public:/run/jwt/public:ro"
+    environment:
+      APP_ENV: dev
+      METRICS_ADDR: ":9090"
+      HTTP_ADDR: ":8080"
+      JWT_ACTIVE_KID: ${JWT_ACTIVE_KID:-dev-001}
+      JWT_PRIVATE_KEY_FILE: /run/secrets/jwt-signing
+      JWT_PUBLIC_KEYS_DIR: /run/jwt/public
+      MAILPIT_IN_COMPOSE: "true"
+      AUTH_ATTEMPTS_PER_MINUTE: ${AUTH_ATTEMPTS_PER_MINUTE:-20}
+      DATABASE_URL: postgres://finance_api:${PG_API_PASSWORD:?Run make dev-init}@postgres:5432/finance_dev?sslmode=disable&pool_max_conns=10
+      DB_STARTUP_TIMEOUT: ${DB_STARTUP_TIMEOUT:-5s}
+      HTTP_READ_HEADER_TIMEOUT: ${HTTP_READ_HEADER_TIMEOUT:-5s}
+      HTTP_SHUTDOWN_TIMEOUT: ${HTTP_SHUTDOWN_TIMEOUT:-10s}
+      DEBT_REMINDER_DAYS: ${DEBT_REMINDER_DAYS:-3}
+      IMPORTS_PER_MINUTE: ${IMPORTS_PER_MINUTE:-20}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+      LOG_LEVEL: ${LOG_LEVEL:-DEBUG}
+    ports:
+      - "127.0.0.1:${DEV_HTTP_PORT:-8080}:8080"
+    stop_grace_period: 15s
+
+  mailpit:
+    image: axllent/mailpit:v1.27.8
+    networks: [mailbox]
+    command: ["--disable-version-check", "--smtp-disable-rdns", "--quiet", "--max-age", "24h", "--max", "500"]
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  inbox:
+    image: haproxy:3.2.6-alpine
+    networks: [default, mailbox]
+    depends_on:
+      mailpit:
+        condition: service_healthy
+    configs:
+      - source: inbox-ports
+        target: /usr/local/etc/haproxy/haproxy.cfg
+    ports:
+      - "127.0.0.1:${DEV_SMTP_PORT:-11025}:1025"
+      - "127.0.0.1:${DEV_INBOX_PORT:-18025}:8025"
+
+  rabbitmq:
+    image: rabbitmq:4.1.5-alpine
+    profiles: ["async"]
+    environment:
+      RABBITMQ_DEFAULT_USER: finance
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Run make dev-init}
+    ports:
+      - "127.0.0.1:${DEV_AMQP_PORT:-15672}:5672"
+    volumes:
+      - broker:/var/lib/rabbitmq
+    hostname: rabbitmq
+    healthcheck:
+      test: ["CMD-SHELL", "test -s /var/lib/rabbitmq/.erlang.cookie && rabbitmq-diagnostics -q check_running && rabbitmq-diagnostics -q check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  outbox:
+    <<: *delivery
+    entrypoint: ["/outbox"]
+    environment:
+      <<: *delivery-environment
+      DATABASE_URL: postgres://finance_outbox:${PG_OUTBOX_PASSWORD:?Run make dev-init}@postgres:5432/finance_dev?sslmode=disable&pool_max_conns=10
+
+  worker:
+    <<: *delivery
+    entrypoint: ["/worker"]
+    environment:
+      <<: *delivery-environment
+      DATABASE_URL: postgres://finance_worker:${PG_WORKER_PASSWORD:?Run make dev-init}@postgres:5432/finance_dev?sslmode=disable&pool_max_conns=10
+
+  scheduler:
+    <<: *async
+    entrypoint: ["/scheduler"]
+    environment:
+      <<: *async-environment
+      DATABASE_URL: postgres://finance_scheduler:${PG_SCHEDULER_PASSWORD:?Run make dev-init}@postgres:5432/finance_dev?sslmode=disable&pool_max_conns=10
+
+  backup:
+    profiles: ["ops"]
+    image: postgres:17.9-bookworm
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    command: ["loop"]
+    user: "${DEV_UID:-65532}:${DEV_GID:-65532}"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/bin/sh", "/backup.sh", "status"]
+      interval: 60s
+      timeout: 30s
+      retries: 2
+      start_period: 60s
+      start_interval: 3s
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: finance_backup
+      PGDATABASE: finance_dev
+      PGPASSWORD: ${PG_BACKUP_PASSWORD:?Run make dev-init}
+      BACKUP_DAILY: ${BACKUP_DAILY:-7}
+      BACKUP_WEEKLY: ${BACKUP_WEEKLY:-4}
+    volumes:
+      - "./scripts/backup.sh:/backup.sh:ro"
+      - "${BACKUP_DIR:-${HOME}/.local/share/finance-helper/backups}:/backups"
+
+  prometheus:
+    profiles: ["ops"]
+    image: prom/prometheus:v3.5.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
+    ports:
+      - "127.0.0.1:${DEV_PROM_PORT:-9090}:9090"
+    volumes:
+      - ./deploy/observability:/etc/prometheus:ro
+      - metrics:/prometheus
+
+volumes:
+  metrics:
+  pgdata:
+  broker:
+
+secrets:
+  jwt-signing:
+    file: "${JWT_KEY_DIR:-${HOME}/.config/finance-helper/dev/jwt}/${JWT_ACTIVE_KID:-dev-001}.pem"
+
+networks:
+  mailbox:
+    internal: true
+
+configs:
+  inbox-ports:
+    content: |
+      defaults
+        mode tcp
+        timeout connect 3s
+        timeout client 60s
+        timeout server 60s
+      listen ui
+        bind :8025
+        server local-ui mailpit:8025
+      listen capture
+        bind :1025
+        server local-smtp mailpit:1025

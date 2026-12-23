@@ -1,0 +1,15 @@
+**
+!go.mod
+!go.sum
+!cmd/
+!cmd/**
+!db/
+!db/**
+db/roles/
+!internal/
+!internal/**
+**/*_test.go
+**/*.pem
+**/*.key
+**/.env
+**/.env.*
